@@ -228,3 +228,65 @@ note is wrong for 0.6.2.)
   frame numbers. Exact bit layout to be confirmed by a round-trip against the ground-truth recording above.
 - **Still needed for fidelity:** the official track `009fad…` geometry (its parts → physics setup); the
   track-code/parts decoder; and the inner Lv layout.
+
+## Recording (Lv) format — CONFIRMED
+
+> Source: `main.bundle.js` module 1754, webpack chunk `n.d(t,{A:()=>v})`, class `A` (export `v`).
+> Round-trip verified byte-exact against real entry id=19890968 (track 009fad…, frames=29073).
+
+### Outer layer
+URL-safe base64 (`-`→`+`, `_`→`/`, no `=` padding) → zlib compressed bytes (header `78 DA`, level 9).
+
+### Inner layer (inflated bytes)
+Five **concatenated sections**, one per input in fixed order: `up`, `right`, `down`, `left`, `reset`.
+
+**Each section:**
+```
+bytes [0-2]   uint24 LE   count    -- number of toggle-frame entries
+bytes [3 + 3*i .. 5 + 3*i]   uint24 LE   delta_i  (for i = 0 .. count-1)
+```
+
+- `delta_0 = frame[0]` (absolute frame number)
+- `delta_i = frame[i] - frame[i-1]` for `i > 0` (delta from previous toggle)
+- Frame numbers are 1000 Hz integers, max 5999999.
+
+**Toggle semantics:**
+- Even index (0, 2, 4, …) = key pressed (key-down)
+- Odd index (1, 3, 5, …) = key released (key-up)
+- All inputs start as "not pressed" before frame 0.
+
+**Re-encode:** the same structure in reverse; zlib `level=9` is required for byte-exact output.
+
+### Worked example — first 10 events of fixture entry 19890968
+Inflated bytes (hex, first 36): `0b0000000000ca2100b200001102005c0100c90a00500300d41d00770300a216`
+
+| Section | count | Section bytes |
+|---------|-------|---------------|
+| up      | 11    | bytes 0–35 |
+| right   | 119   | bytes 36–395 |
+| down    | 12    | bytes 396–434 |
+| left    | 54    | bytes 435–599 |
+| reset   | 0     | bytes 600–602 |
+
+First 10 toggle events (sorted by frame):
+
+| frame | input | pressed | notes |
+|-------|-------|---------|-------|
+| 0     | up    | True    | accelerator on from start |
+| 630   | left  | True    | first steering input |
+| 680   | left  | False   | |
+| 710   | left  | True    | |
+| 763   | left  | False   | |
+| 836   | left  | True    | |
+| 893   | left  | False   | |
+| 932   | left  | True    | |
+| 962   | left  | False   | |
+| 1039  | left  | True    | |
+
+`up` frame list: `[0, 8650, 8828, 9357, 9705, 12466, 13314, 20950, 21837, 27631, 28036]` (11 toggles)
+Max toggle frame: 28175 ≤ 29073 ✓  
+Total toggle events: 196 (11 up + 119 right + 12 down + 54 left + 0 reset)
+
+### Python implementation
+`codec/recording.py` — functions `decode_recording`, `encode_recording`, `inputs_per_frame`.
+Tests: `tests/test_recording.py` — 13/13 pass, including byte-exact round-trip.
