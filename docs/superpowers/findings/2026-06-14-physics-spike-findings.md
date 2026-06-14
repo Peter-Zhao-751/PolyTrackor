@@ -218,9 +218,21 @@ builds directly on these.
 **29073 frames**; a top run on an early official track is ~29 s ⇒ ~1000 frames/s. (The 0.5.2 doc's "60 Hz"
 note is wrong for 0.6.2.)
 
-**Pinned fidelity ground truth** — track `009fad7fcc215022c6b2dbb2b6de622f07cd88d4930b8e2b6a6b74c1f5de9e44`:
-- entry `id=19890968`, `frames=29073`, `verifiedState=1`.
-- `recording` (Lv): `eNo10k2IzlEUBvDf_b_vlJmRYWGy8DFqzGiYD7y-GUMmxpDxlaERakQ2FjRvSpmyIBsiSrOTHSuFjYUNxcLKQsna2pri3lNzu93uufee5zzPc267Mr6s9pollankc5uJmm8rNGued3qSNKkv1eAuG7jDIU5xhoOcYF-EuxjhLNszYtLHRMx8eIONnOQyY1zgElNMMst6HibTLbbwItnEYFVw8vtXiwp-P8e5xmFmAmQz5xVKB9gdt2uDQw-nldKZ4RCjAT7OQFDdyTB7-cubgD0W60XWBauhYNUIkEaUGIiKvZxjW8jJIFu5UmmtOcojrof2X-znGcuT-6mkN1M5-V4ZTgX2YyTOteivvK9KmPV2J29r_qRCbGE04ikdVSmXFf3jcZuO5GqXr8nssoKQs2aq4ufK8GEsDO-N8Ei4vWp-vyf23eFkI7R08aAqt7ci5Xa8fBfNyj1aw835dZBpdoS6bM7vxT7lNrW7F_Z2Jh8qffUifLRuvKe4-nOBH1HxZSqf6j8m90bt`
+**Pinned fidelity ground truth — Summer 5** (official track by **Kodub**). Target switched from
+"Clay temples" → **Summer 5** on 2026-06-14 (a plain official track = fewer part types to extract).
+- **trackId:** `7603aaeffa1989a649dfaa8e1804bed4481b49df233e377687d0669899566e52`
+- **Track data:** `tracks/official/summer5.track` (fetch from `app-polytrack.kodub.com/0.6.2/`; saved to
+  `assets/game/0.6.2/tracks/official/summer5.track`, sha256
+  `8524bae8fd01a6b4607efbd987afb050a9300006ed02f78f454bce14211f6609`). It is a **text save-string**:
+  ASCII, magic prefix `PolyTrack24` + base64url payload (`PolyTrack24pdrZdt2jqjs9VCwEv0kNZ…`).
+- **Ground-truth run:** leaderboard entry `id=11855520`, **`frames=49894`**, `verifiedState=1`
+  (track has 715k entries). The fidelity proof must reproduce **finish frame == 49894**.
+- **recording** (Lv) — decodes cleanly via `codec.recording` (331 events, byte-exact round-trip, accel from frame 0):
+  `eNo1k01sTGEUhp9vppNpZ9CKING0qiidTrVUW8MgRm9LS1NRvw2pn1RRoxZIEKKJSdBlJbrAxsJCicTCwoIQEhuxtkEXEn8LkZBownfeydzcnJz7nfOd9z3nPTeOPUcbuQu7IkyWEInxBMZT3C4iV8F5xxn4HqMdOmE3dPhMyMAmGIZ1sBf2QwPk4HfITv7ANngHO-EONMFaWKGcpVAPCVgp2wN1cA3WQwBt8DRqEPcSTMFoMd8cKagJM0uIlZCW9aWWwGpYCMugUTYJtfDZsQjrYgF8EeInWAwfZltyk7PrX8ut7BbYKtB9IvnSj0J8WlQtz9C3MANLrtdJUlSrdWu-P5xjlXcoOq7oQ5GZEOItMRmDVjgm_r26nlFOSljtase_10vpjZAr5xKcjvCiiNcqsgFuwiAMwLNpDHkVHK-ifAwbz7aZ1IYYdHSEuRHnR4QgzJsQfyt5JL08yn24GDLOZzUNX2oVnIA1mLjevywdfe975GzWRR_tU9R3VwPPy6zlhLpIS9CMonOdKdsvxTuV7EMboUufGdlADT5wZHXera6HlXZBUx2R3yfQIXEYEMpBXT8goX85G2-Js7Fn41xRy55AVbEJHai15RKiueCUhs2enGehq87Sfkq1yZjZc2I15mwyZc5ay0cP6fzfdFvst_A-ZrgpaTEilGb5dVqS_D4nNaKEbFLoXvepqCV0ScHtWpi0pteqsQQaVLf8Hg2h2tlWZzXV0cKf1SJR_Ko_hlNxqgThd7XCL0zMnP5CtUDL3KB8z-2IOBzXD3JYvn_-A-FCcmQ`
+
+**Official/community track index:** `main.bundle.js` holds the curated-track list — entries
+`{id:"<64-hex>", group:"<ver>", trackMetadata:{name, author, lastModified}}` — and track data lives in
+`tracks/official/<name>.track` (Kodub) and `tracks/community/<name>.track`. Summer 1–7 are official (Kodub).
 
 ## Recording (Lv) format — partial
 - **Outer:** URL-safe base64 (`-`/`_`) → **zlib** inflate (decoded bytes begin `78 DA`).

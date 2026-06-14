@@ -17,8 +17,10 @@
 > ✅ **STATUS / RESUME POINT (2026-06-14):** **Tasks 1–4 DONE and merged to `main`** (all tested):
 > Task 1 Node physics server (`polysim/host/server.mjs`), Task 2 Python `PolySim` bridge (`polysim/bridge.py`),
 > Tasks 3+4 the `Lv` recording decoder (`codec/recording.py`, byte-exact round-trip, 13 tests). Ground truth
-> acquired + pinned in findings: track `009fad…`, a real recording, **frames = 29073**. Leaderboard/recordings
-> API recipe + 1000 Hz confirmation are in findings.
+> acquired + pinned in findings: **official track Summer 5** (`tracks/official/summer5.track`, trackId
+> `7603aaef…`), top run entry `11855520`, **frames = 49894** (recording decodes cleanly, 331 events).
+> Leaderboard/recordings API recipe + 1000 Hz confirmation are in findings. (`summer5.track` is downloaded to
+> `assets/game/0.6.2/tracks/official/`.)
 >
 > **Remaining: Tasks 5 (track geometry), 6 (fidelity), 7 (API).** Task 5 is now better-scoped than originally
 > written: official-track collision meshes come straight from the **GLB models** (`models/road.glb`,
@@ -26,7 +28,10 @@
 > the low-poly model vertices ARE the collision mesh — there is NO hull/simplification step). So Task 5 =
 > download + draco-decode the GLBs → map part-id → mesh → decode the official track's **save string** (another
 > RE like `Lv`, in `main.bundle.js`) → assemble the `setup` payload the Node server consumes. Then Task 6
-> feeds the 196-event recording and asserts sim finish-frame == **29073**. Start a fresh branch off `main`.
+> feeds the 331-event Summer 5 recording and asserts sim finish-frame == **49894**. Start a fresh branch off `main`.
+>
+> Note: `summer5.track` is a `PolyTrack24`-prefixed base64url **save string** — that's the format Task 5's
+> track-code decoder must crack (find the `PolyTrack24` decoder in `main.bundle.js`).
 
 ---
 
