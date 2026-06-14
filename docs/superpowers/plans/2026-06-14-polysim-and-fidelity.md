@@ -14,6 +14,20 @@
 
 > **Reference:** `docs/superpowers/findings/2026-06-14-physics-spike-findings.md` documents the ccall API, the 19-byte/part track format, the 227-byte car-state buffer, the worker message protocol, and the 1000 Hz timestep. Read it first.
 
+> ✅ **STATUS / RESUME POINT (2026-06-14):** **Tasks 1–4 DONE and merged to `main`** (all tested):
+> Task 1 Node physics server (`polysim/host/server.mjs`), Task 2 Python `PolySim` bridge (`polysim/bridge.py`),
+> Tasks 3+4 the `Lv` recording decoder (`codec/recording.py`, byte-exact round-trip, 13 tests). Ground truth
+> acquired + pinned in findings: track `009fad…`, a real recording, **frames = 29073**. Leaderboard/recordings
+> API recipe + 1000 Hz confirmation are in findings.
+>
+> **Remaining: Tasks 5 (track geometry), 6 (fidelity), 7 (API).** Task 5 is now better-scoped than originally
+> written: official-track collision meshes come straight from the **GLB models** (`models/road.glb`,
+> `blocks.glb`, `planes.glb`, `car.glb` — draco-compressed; fetch from `app-polytrack.kodub.com/0.6.2/models/`;
+> the low-poly model vertices ARE the collision mesh — there is NO hull/simplification step). So Task 5 =
+> download + draco-decode the GLBs → map part-id → mesh → decode the official track's **save string** (another
+> RE like `Lv`, in `main.bundle.js`) → assemble the `setup` payload the Node server consumes. Then Task 6
+> feeds the 196-event recording and asserts sim finish-frame == **29073**. Start a fresh branch off `main`.
+
 ---
 
 ### Task 1: Node physics server (persistent stdin/stdout)
