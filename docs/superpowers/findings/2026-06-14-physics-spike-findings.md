@@ -179,8 +179,26 @@ i32 checkpointOrder  (-1 if null)
 - **TODO (cross-check):** confirm 1000 Hz against one real (frames, finish-time) pair from a replay.
 
 ## Go / No-Go
-**GO.** PolyTrack's real physics WASM runs headless in Node.js (no browser required), advances
-frames deterministically, and the car moves when inputs are applied. The two runs of 500 frames
-with `{up:true}` produced byte-identical position traces. The direct ccall approach bypasses
-the worker and requires no npm dependencies — just Node v18+ built-ins. Full optimizer rollouts
-are feasible at 1000 Hz simulation rate.
+**GO** — the spike's exit criteria are met, with caveats that define the next milestone.
+
+**Proven:** PolyTrack's real physics WASM runs **headless in Node** (no browser, no npm deps — Node
+built-ins only, via the direct ccall API), advances 1 ms frames, and is **deterministic run-to-run**:
+two independent 500-frame `{up:true}` runs produced byte-identical position traces, and the car state
+changed. This settles the load-bearing question (Approach A is viable) and is independently reproducible
+via `node polysim/host/worker_host.mjs` (exit 0).
+
+**Not yet proven (carry into Plan 3 — `polysim`):**
+1. **Fidelity to the real game.** The proof used a *stub* track (a flat quad, no real collision mesh),
+   so the car settles/slides rather than driving a real circuit (frame 0→499 barely moves). Whether the
+   sim reproduces the real game's trajectories for a *real* track + inputs is unverified. → Plan 3's first
+   milestone: load a real track and confirm the sim's finish-frame matches the real game for a known
+   input sequence / TAS.
+2. **Cross-platform bit-exactness.** This harness drives the emscripten glue directly and did **not**
+   install the worker's embedded deterministic-`Math` wasm, so the determinism shown is only guaranteed
+   on this machine/Node. Bit-exact match to the *browser* game may require replicating the worker's
+   `Math`/init setup. Confirm during the Plan 3 validation.
+3. **Tick rate** 1000 Hz still wants a one-off cross-check against a real (frames, finish-time) pair.
+
+**Head start for Plan 3:** the spike already decoded the C++ ccall API, the worker message protocol,
+the 19-byte/part track format, and the 227-byte car-state buffer layout (documented above) — `polysim`
+builds directly on these.
