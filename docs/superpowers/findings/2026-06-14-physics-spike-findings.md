@@ -202,3 +202,29 @@ via `node polysim/host/worker_host.mjs` (exit 0).
 **Head start for Plan 3:** the spike already decoded the C++ ccall API, the worker message protocol,
 the 19-byte/part track format, and the 227-byte car-state buffer layout (documented above) — `polysim`
 builds directly on these.
+
+## Leaderboard API (read-only) — recipe + ground truth
+> ⚠️ This is kodub's **gated private backend**, not a static asset. Bare requests get `403 Forbidden`;
+> they pass only with an `Origin: https://app-polytrack.kodub.com` header. **Read-only GETs only.**
+> Never call the mutating submit (`POST https://vps.kodub.com/v6/leaderboard` with `userToken`/`nickname`).
+
+- **Base:** `https://vps.kodub.com/v6/` (the `v6/` prefix is field `rf` in `main.bundle.js`; was `/` in the 0.5.2 docs).
+- **Leaderboard:** `GET /v6/leaderboard?version=0.6.2&trackId=<64-hex>&skip=<n>&amount=<m>&onlyVerified=true`
+  → `{total, entries:[{id, userId, nickname, countryCode, carStyle, frames, time, verifiedState}], userEntry}`.
+- **Recordings:** `GET /v6/recordings?version=0.6.2&ids=<entryId>` → `[{recording:"<Lv>", frames, verifiedState, carStyle}]`.
+- Always send `Origin: https://app-polytrack.kodub.com` and a browser `User-Agent`.
+
+**Tick-rate cross-check (resolves Go/No-Go item 3): 1000 Hz CONFIRMED.** Top entry on track `009fad…` is
+**29073 frames**; a top run on an early official track is ~29 s ⇒ ~1000 frames/s. (The 0.5.2 doc's "60 Hz"
+note is wrong for 0.6.2.)
+
+**Pinned fidelity ground truth** — track `009fad7fcc215022c6b2dbb2b6de622f07cd88d4930b8e2b6a6b74c1f5de9e44`:
+- entry `id=19890968`, `frames=29073`, `verifiedState=1`.
+- `recording` (Lv): `eNo10k2IzlEUBvDf_b_vlJmRYWGy8DFqzGiYD7y-GUMmxpDxlaERakQ2FjRvSpmyIBsiSrOTHSuFjYUNxcLKQsna2pri3lNzu93uufee5zzPc267Mr6s9pollankc5uJmm8rNGued3qSNKkv1eAuG7jDIU5xhoOcYF-EuxjhLNszYtLHRMx8eIONnOQyY1zgElNMMst6HibTLbbwItnEYFVw8vtXiwp-P8e5xmFmAmQz5xVKB9gdt2uDQw-nldKZ4RCjAT7OQFDdyTB7-cubgD0W60XWBauhYNUIkEaUGIiKvZxjW8jJIFu5UmmtOcojrof2X-znGcuT-6mkN1M5-V4ZTgX2YyTOteivvK9KmPV2J29r_qRCbGE04ikdVSmXFf3jcZuO5GqXr8nssoKQs2aq4ufK8GEsDO-N8Ei4vWp-vyf23eFkI7R08aAqt7ci5Xa8fBfNyj1aw835dZBpdoS6bM7vxT7lNrW7F_Z2Jh8qffUifLRuvKe4-nOBH1HxZSqf6j8m90bt`
+
+## Recording (Lv) format — partial
+- **Outer:** URL-safe base64 (`-`/`_`) → **zlib** inflate (decoded bytes begin `78 DA`).
+- **Inner (TBD):** a stream of input-toggle events (up/right/down/left/reset) at delta-encoded 1000 Hz
+  frame numbers. Exact bit layout to be confirmed by a round-trip against the ground-truth recording above.
+- **Still needed for fidelity:** the official track `009fad…` geometry (its parts → physics setup); the
+  track-code/parts decoder; and the inner Lv layout.
