@@ -1,0 +1,43 @@
+"""Python client for the Node physics host (polysim/host/server.mjs)."""
+import json
+import subprocess
+from pathlib import Path
+
+_REPO = Path(__file__).resolve().parents[1]
+_SERVER = _REPO / "polysim" / "host" / "server.mjs"
+
+
+class PolySim:
+    def __init__(self) -> None:
+        self._p = subprocess.Popen(
+            ["node", str(_SERVER)],
+            cwd=str(_REPO),
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            text=True, bufsize=1,
+        )
+
+    def _rpc(self, msg: dict) -> dict:
+        assert self._p.stdin and self._p.stdout
+        self._p.stdin.write(json.dumps(msg) + "\n")
+        self._p.stdin.flush()
+        line = self._p.stdout.readline()
+        if not line:
+            raise RuntimeError("physics host died")
+        out = json.loads(line)
+        if "error" in out:
+            raise RuntimeError(out["error"])
+        return out
+
+    def setup(self, setup: dict) -> None:
+        self._rpc({"cmd": "setup", **setup})
+
+    def step(self, *, up=False, right=False, down=False, left=False, reset=False) -> dict:
+        return self._rpc({"cmd": "step", "up": up, "right": right, "down": down, "left": left, "reset": reset})
+
+    def reset(self) -> None:
+        self._rpc({"cmd": "reset"})
+
+    def close(self) -> None:
+        if self._p.poll() is None:
+            self._p.terminate()
+            self._p.wait(timeout=5)
