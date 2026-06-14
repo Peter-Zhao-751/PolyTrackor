@@ -19,7 +19,7 @@
 - **pyproject:** setuptools flat-layout auto-discovery fails because the repo has non-package
   top-level dirs (`extractor/`, `extension/`, `docs/`, `tests/`). Fixed with an explicit
   `[tool.setuptools.packages.find]` include list (`polytrackor*`, `polysim*`, `codec*`, `optimizer*`).
-- **Versions:** uv 0.11.21 · Python 3.12.13 (managed) · pytest 9.1.0 · Node v25.8.2 · wabt (Task 2).
+- **Versions:** uv 0.11.21 · Python 3.12.13 (managed) · pytest 9.1.0 · Node v25.8.2 · wabt 1.0.41 (`wasm-objdump`/`wasm2wat`).
 
 ## Pinned game version
 - (filled in Task 3)
