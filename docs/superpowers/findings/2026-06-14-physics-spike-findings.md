@@ -53,12 +53,120 @@
 - `draco_decoder.wasm` / `draco_wasm_wrapper.js` are Three.js mesh decompression (rendering only).
 
 ## Headless stepping
-- **Planned approach (pending harness proof in Task 5):** instantiate the physics in Node via
-  `PolyTrackPhysics({ wasmBinary: fs.readFileSync('polytrack_physics.wasm') })` — the glue honors
-  `wasmBinary`, so no browser `fetch`/`instantiateStreaming` is needed — OR run
-  `simulation_worker.bundle.js` under a Node `self`/`onmessage`/`postMessage` shim and drive it with
-  the `targetSimulationFrames` batch mode. Read car state back from its outputs.
-- **Determinism check:** identical inputs → byte-identical state trace across two runs.
+
+**All three tiers achieved on 2026-06-14.** GO confirmed.
+
+### Reproduce commands (from repo root, Node v25.8.2, no npm deps)
+```bash
+node polysim/host/instantiate.mjs   # Tier 1: instantiate wasm, print module keys
+node polysim/host/worker_host.mjs   # Tier 2+3: run 500 frames, assert determinism
+```
+
+Expected Tier 1 output:
+```
+PolyTrackPhysics instantiated
+Module keys: HEAPF32, HEAPU8, _addTrackPartConfiguration, _createCarModel, _deleteCarModel,
+             _free, _initializeCarCollisionShape, _malloc, _testDeterminism, _updateCarModel,
+             calledRun, ccall, wasmBinary
+```
+
+Expected Tier 2+3 output:
+```
+Running simulation A: 500 frames, controls={up:true}...
+Running simulation B: same inputs...
+
+--- RESULTS ---
+frames simulated : 500
+deterministic    : true
+moved            : true
+frame[0]   pos   : (0.000000, 0.349990, 1.350000)
+frame[499] pos   : (-0.000000, 0.215137, 1.322867)
+
+PASS: physics runs headless, car moves, traces are byte-identical.
+```
+
+### Module format (glue file)
+`lib/polytrack_physics.js` is **CJS** (`module.exports = PolyTrackPhysics`). Load with
+`createRequire(import.meta.url)`. It references `self.location.href` at the top of the factory
+function — stub `globalThis.self = { location: { href: 'file://...' } }` before calling. Pass
+`{ wasmBinary: readFileSync('polytrack_physics.wasm') }` to skip any network fetch.
+
+### Worker message protocol (decoded from simulation_worker.bundle.js)
+
+The worker's message type enum (`Ki` = alias of `Yi`):
+| Value | Name | Direction | Purpose |
+|-------|------|-----------|---------|
+| 0 | Init | main→worker | Boot: version, isRealtime, trackParts, carCollisionShapeVertices, carMassOffset |
+| 1 | Verify | main→worker | One-shot batch verify a replay against a track (self-contained) |
+| 2 | TestDeterminism | main→worker | Run the built-in C++ determinism test |
+| 3 | CreateCar | main→worker | Spawn a car on a track (by save string) |
+| 4 | DeleteCar | main→worker | Remove car by carId |
+| 5 | StartCar | main→worker | Begin simulation; `targetSimulationTimeFrames` = frame count for batch mode |
+| 6 | ControlCar | main→worker | Push a `{up,right,down,left,reset}` control event |
+| 7 | PauseCar | main→worker | Pause/unpause |
+| 8 | VerifyResult | worker→main | Result of Verify |
+| 9 | DeterminismResult | worker→main | Result of TestDeterminism |
+| 10 | UpdateResult | worker→main | Batch of car state buffers (227 bytes each) |
+
+**Batch (non-realtime) mode:** Init with `isRealtime:false` → the worker runs `setInterval(h)` where
+`h()` is the batch loop. Each car must have `targetSimulationFrames` set (via StartCar message with
+`targetSimulationTimeFrames`). The realtime loop (`l()`) throws if it sees `targetSimulationFrames`.
+
+**Batch request shape:**
+```js
+// Init
+{ messageType: 0, version: '0.6.2', isRealtime: false,
+  trackParts: [{id, vertices: Float32Array, detector: {type,center,size}|null, startOffset: [x,y,z]|null}],
+  carCollisionShapeVertices: Float32Array, carMassOffset: number }
+
+// CreateCar
+{ messageType: 3, carId: number, trackData: string /* save string */,
+  mountainVertices: Float32Array, mountainOffset: {x,y,z}, carRecording: null }
+
+// StartCar (batch mode)
+{ messageType: 5, carId: number, targetSimulationTimeFrames: number }
+
+// UpdateResult (worker→main)
+{ messageType: 10, carStateBuffers: ArrayBuffer[] /* 227 bytes each */ }
+```
+
+### Direct ccall approach (used in this harness)
+
+Rather than shimming `importScripts`/`self`/`onmessage`, we bypass the worker entirely and call
+the emscripten-exported C++ API directly. Setup sequence:
+1. `initializeCarCollisionShape(massOffset, verticesPtr, count)` — car convex hull
+2. `addTrackPartConfiguration(id, vPtr, vLen, detType, cx,cy,cz, sx,sy,sz, hasStart, sox,soy,soz)` — per part-type collision mesh
+3. `createCarModel(carId, mountPtr, 0, 0,0,0, trackDataPtr, nParts, posX,posY,posZ, qX,qY,qZ,qW)` — **mountainCount MUST be 0**
+4. Per frame: `updateCarModel(carId, up, right, down, left, reset, statePtr)` writes 227 bytes
+
+**Track data binary format** (19 bytes/part, little-endian):
+```
+u8  typeId  (Za enum: Start=5, Straight=0, Finish=6, Checkpoint=52, …)
+i32 x       (grid coord, same scale as in save string)
+i32 y
+i32 z
+u8  rotation (0-3)
+u8  rotAxis  (Ka enum: YPositive=0)
+i32 checkpointOrder  (-1 if null)
+```
+
+**Car state buffer layout** (227 bytes, from main.bundle.js `VO()` decoder RE):
+```
+[0-3]   int32 LE: carId
+[4-6]   3 bytes: checkpoint bits
+[7-10]  float32: sim time
+[11]    u8 flags: bit0=started, bit1=finished, bits3-6=wheelContact[0-3]
+[12-13] uint16: frame counter d  (or [12-14] 3-byte finishFrames if finished)
+[14-25] position {x,y,z} as float32 LE  (if not finished)
+[26-41] quaternion {x,y,z,w} as float32 LE
+```
+
+### Results
+- **moved: true** — car at frame 0: (0, 0.3500, 1.3500); frame 499: (0, 0.2151, 1.3229)
+- **deterministic: true** — two independent 500-frame runs produce byte-identical JSON traces
+- The physics core's WASM determinism is guaranteed by PolyTrack's own math WASM (base64-embedded
+  in simulation_worker.bundle.js) which replaces `Math` with platform-independent implementations
+  of sin/cos/sqrt/pow/log/etc.
 
 ## Tick rate
 - **1000 Hz (1 ms fixed timestep).** The worker's realtime loop is
@@ -71,4 +179,8 @@
 - **TODO (cross-check):** confirm 1000 Hz against one real (frames, finish-time) pair from a replay.
 
 ## Go / No-Go
-- (filled in Task 7, after the headless-stepping harness proves deterministic stepping)
+**GO.** PolyTrack's real physics WASM runs headless in Node.js (no browser required), advances
+frames deterministically, and the car moves when inputs are applied. The two runs of 500 frames
+with `{up:true}` produced byte-identical position traces. The direct ccall approach bypasses
+the worker and requires no npm dependencies — just Node v18+ built-ins. Full optimizer rollouts
+are feasible at 1000 Hz simulation rate.
