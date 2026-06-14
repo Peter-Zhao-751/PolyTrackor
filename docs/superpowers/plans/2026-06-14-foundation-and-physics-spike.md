@@ -84,14 +84,15 @@ def test_pytest_runs():
 
 - [ ] **Step 6: Create venv, install dev deps, run the test**
 
-Run:
+Run (macOS: homebrew `python@3.13/3.14` ship a broken `pyexpat` that breaks `pip`, so use `uv` + a managed standalone CPython):
 ```bash
-cd /Users/peter/Desktop/PolyTrackor
-python3 -m venv .venv
-.venv/bin/pip install -q -e ".[dev]"
-.venv/bin/pytest -q
+brew install uv
+uv python install 3.12
+uv venv --python 3.12 /Users/peter/Desktop/PolyTrackor/.venv
+VIRTUAL_ENV=/Users/peter/Desktop/PolyTrackor/.venv uv pip install -e /Users/peter/Desktop/PolyTrackor pytest
+/Users/peter/Desktop/PolyTrackor/.venv/bin/pytest -q
 ```
-Expected: `1 passed`.
+Expected: `1 passed`. (Requires the `[tool.setuptools.packages.find]` block in `pyproject.toml` or the editable build fails on flat-layout auto-discovery.)
 
 - [ ] **Step 7: Seed the findings doc**
 

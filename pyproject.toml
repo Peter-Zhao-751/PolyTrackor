@@ -12,5 +12,12 @@ dev = ["pytest>=8"]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
+# The repo has several top-level dirs (extractor/, extension/, docs/, tests/) that are NOT
+# importable Python packages, so disable setuptools flat-layout auto-discovery and name ours
+# explicitly. polysim/codec/optimizer are picked up once they gain an __init__.py.
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["polytrackor*", "polysim*", "codec*", "optimizer*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
