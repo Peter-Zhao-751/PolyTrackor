@@ -8,3 +8,4 @@ node_modules/
 # Pinned game assets are large/binary; keep them out of git, track their hashes in findings.
 assets/game/
 *.wasm
+runs/
