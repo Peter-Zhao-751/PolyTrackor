@@ -302,3 +302,92 @@ Total toggle events: 196 (11 up + 119 right + 12 down + 54 left + 0 reset)
 ### Python implementation
 `codec/recording.py` — functions `decode_recording`, `encode_recording`, `inputs_per_frame`.
 Tests: `tests/test_recording.py` — 13/13 pass, including byte-exact round-trip.
+
+## Track save-string format — CONFIRMED (Plan 3, 2026-06-14)
+
+> Source: `main.bundle.js` modules **6582** (PolyTrack2 decoder), **7754** (custom encoder), **3075** (pako).
+> Validated: SHA256 trackId of Summer 5 == `7603aaeffa1989a649dfaa8e1804bed4481b49df233e377687d0669899566e52` ✓
+> Python: `codec/track.py`. Tests: `tests/test_track.py` — 15/15 pass.
+
+### Key correction: the encoder is NOT standard base64url
+
+The `.track` file uses `'PolyTrack2'` as the 10-char prefix (NOT `'PolyTrack24'`). The first
+character of the payload data happens to be `'4'`, making the file look like `PolyTrack24…`.
+
+Module **6551** exports standard `atob`-based base64url — but module **6582** imports module **7754**
+(not 6551) for encode/decode. Module 7754 implements a **custom variable-width alphanumeric encoding**:
+
+- Alphabet: `A–Z a–z 0–9` (62 characters, no `+/-/_/=`)
+- Characters with lookup value `30` (`'e'`) and `31` (`'f'`) are encoded as **5-bit codes**
+- All other characters are encoded as **6-bit codes**
+- Bit-packing is LSB-first within each byte
+
+This explains why the payload has 6073 characters after stripping the 10-char prefix (6073 chars ×
+≈5.97 bits/char ≈ 4503 bytes when decoded) — it is NOT standard base64 and `atob()` would reject it.
+
+### Decode chain
+
+```
+file_content = 'PolyTrack2' + payload_string
+payload_string  -- custom7754 decode -->  outer_compressed (bytes, zlib header 78 xx)
+outer_compressed  -- zlib inflate (wbits=15) -->  inner_string (ASCII, alphanumeric)
+inner_string  -- custom7754 decode -->  inner_compressed (bytes)
+inner_compressed  -- zlib inflate (wbits=15 or 9) -->  full_binary
+full_binary = header || track_binary
+```
+
+### full_binary header layout
+
+```
+name_len      u8
+name          utf8 (name_len bytes)
+author_len    u8
+[author       utf8 (author_len bytes, present if author_len > 0)]
+lm_type       u8   (0 = no lastModified, 1 = has timestamp)
+[timestamp    i32 LE, seconds since epoch, present if lm_type == 1]
+-- track_binary starts here --
+```
+
+Summer 5: name=`'Summer 5'`, author=`'Kodub'`, lm_type=1, timestamp=1764339480.
+
+### track_binary (the canonical h() output) — verified format
+
+```
+environment  u8     (0=Summer, 1=Winter, 2=Desert)
+sunRep       u8     (0–179)
+min_x        i32 LE
+min_y        i32 LE
+min_z        i32 LE
+byte_sizes   u8     bits[1:0]=x_bytes, bits[3:2]=y_bytes, bits[5:4]=z_bytes  (each 1–4)
+for each type group (sorted by type_id ascending):
+    type_id  u8
+    count    i32 LE
+    for each part:
+        x-min_x  x_bytes LE (unsigned)
+        y-min_y  y_bytes LE (unsigned)
+        z-min_z  z_bytes LE (unsigned)
+        flags    u8   bits[1:0]=rotation (0–3), bits[4:2]=rotAxis (0–5)
+        color    u8   (0=Default, 1=Summer, 2=Winter, 3=Desert, 32–40=Custom0–8)
+        [checkpoint_order  u16 LE]  only for type_id in {52, 65, 75, 77}
+        [start_order       i32 LE]  only for type_id in {5, 91, 92, 93}
+```
+
+`sha256(track_binary)` = the game's `getId()` trackId.
+
+### Summer 5 concrete values
+
+| field | value |
+|-------|-------|
+| environment | 0 (Summer) |
+| sunRep | 28 |
+| min_x | -144 |
+| min_y | 0 |
+| min_z | -40 |
+| byte_sizes | x=1, y=1, z=1 |
+| total parts | 2947 |
+| Start (type 5) | 1 |
+| Finish (type 6) | 1 |
+| Checkpoints (types 52/65/75/77) | 8 |
+| full_binary size | 15065 bytes |
+| track_binary size | 15045 bytes |
+| trackId | `7603aaeffa1989a649dfaa8e1804bed4481b49df233e377687d0669899566e52` |
