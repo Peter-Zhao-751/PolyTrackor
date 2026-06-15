@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "PolyTrackor Autoplayer",
+  "version": "0.5.0",
+  "description": "Drives the bot's optimized run as the player car in PolyTrack (frame-perfect, read-only, never submits).",
+  "content_scripts": [
+    {
+      "matches": ["*://*.kodub.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["inject.js"],
+      "matches": ["*://*.kodub.com/*"]
+    }
+  ]
+}

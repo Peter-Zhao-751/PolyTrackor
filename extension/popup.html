@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><style>
+body{font:14px system-ui;width:280px;padding:10px}
+label{display:block;margin:6px 0 2px}
+input[type=text]{width:100%;box-sizing:border-box}
+.row{margin:8px 0}
+button{width:100%;padding:8px;margin-top:8px}
+small{color:#666}
+</style></head>
+<body>
+<h3>PolyTrackor Autoplayer</h3>
+<div class="row"><label>Optimized .lv</label><input id="opt" type="text" placeholder="paste Lv or use file"><input id="optf" type="file" accept=".lv"></div>
+<div class="row"><label>Seed .lv</label><input id="seed" type="text" placeholder="paste Lv or use file"><input id="seedf" type="file" accept=".lv"></div>
+<div class="row"><label>Optimized frames</label><input id="optfr" type="text" value="49866"></div>
+<div class="row"><label>Seed frames</label><input id="seedfr" type="text" value="49894"></div>
+<button id="arm">Arm + reload game</button>
+<small>Summer 5 only. Read-only; never submits. Open the track and click Watch.</small>
+<script src="popup.js"></script>
+</body>
+</html>
