@@ -391,3 +391,77 @@ for each type group (sorted by type_id ascending):
 | full_binary size | 15065 bytes |
 | track_binary size | 15045 bytes |
 | trackId | `7603aaeffa1989a649dfaa8e1804bed4481b49df233e377687d0669899566e52` |
+
+## Part-type collision table (Plan 3, Task 5b — 2026-06-14)
+
+### How part-id → mesh mapping works
+
+Source: `main.bundle.js` module **2600** (`yD` array, exported as `Pi.yD`), loaded by module
+**~6485** (`TrackPartManager.init()`).
+
+Each entry in `yD` is `new d(checksum, category, typeId, models, colors, tiles, detector, startOffset)` where:
+
+- **`typeId`** — the numeric enum value from module **494** (`TrackPartType` enum, `e[e.Name=N]="Name"`).
+  **The numeric IDs are NOT sequential** — they jump (e.g. 39→41, 83→85, 88→90).  The only
+  authoritative source is the enum literal in the bundle.
+- **`models`** — an array of `[sceneName, nodeName, options?]` tuples, one per sub-mesh to merge.
+  `sceneName` maps to a GLB file (`Road`→`road.glb`, `RoadWide`→`road_wide.glb`,
+  `Planes`→`planes.glb`, `Blocks`→`blocks.glb`, `Pillar`→`pillar.glb`,
+  `Signs`→`signs.glb`, `WallTrack`→`wall_track.glb`).  `nodeName` is the **scene-node name**
+  (what Three.js `getObjectByName()` resolves), NOT the mesh data name inside the GLB.
+- **`options`** — optional transform: `{flipX, flipY, flipZ, offset:[x,y,z], scale:[x,y,z], quaternion:[x,y,z,w]}`.
+  Applied in order: scale → quaternion rotation → flip axes → translate (with `maxY` offset when `flipY`).
+  The first color variant's merged geometry becomes `physicsShapeVertices`.
+- **`detector`** — `{type: 0|1, center:[x,y,z], size:[x,y,z]}` or `null`.
+  `type=0` = Checkpoint, `type=1` = Finish (from module 3080).
+  Signs, pillars, road/plane parts = `null` (no detector).
+- **`startOffset`** — `[x,y,z]` or `null`.  Non-null only for Start/StartWide/PlaneStart/PlaneStartWide.
+  The physics engine uses this as the car's spawn position offset.
+
+Key implementation detail discovered: some parts share geometry via `flipX`/`flipY` transforms
+(`SignArrowLeft = SignArrowRight + flipX`, `BlockSlopeVerticalTop = BlockSlopeVertical + flipY`).
+The `flipY` transform shifts by `maxY` so the part sits at y=0 (not below).
+
+### Decoder method
+
+**Node**: `@gltf-transform/core` + `@gltf-transform/extensions` (KHRDracoMeshCompression) + `draco3d`
+npm packages decode the Draco-compressed GLB files.  Vertices are read from `POSITION` attribute
+accessors on each primitive, then transformed as above.  No `toNonIndexed()` step is needed since
+the physics engine uses convex hulls from the vertex soup.
+
+The car's `Collision` mesh node in `car.glb` provides `carCollisionShapeVertices` (36 floats = 12
+triangles).  `massOffset = 0.6` is the literal from `ot.massOffset=.6` in the bundle.
+
+### Summer-5 coverage stats
+
+| Metric | Value |
+|---|---|
+| Summer-5 distinct type IDs | 55 |
+| Fully resolved (mesh + correct detector/startOffset) | **55 / 55** |
+| Total part types in table | 185 (complete yD array) |
+| Parts with detectors | 12 (Checkpoint×4, Finish×4, FinishWide×2, PlaneFinish×2) |
+| Parts with startOffset | 4 (Start, StartWide, PlaneStart, PlaneStartWide) |
+| Errors | **0** |
+
+All 55 Summer-5 type IDs are fully resolved.  The complete yD array (185 types) is covered.
+
+### GLB model SHA-256 pins (version 0.6.2)
+
+| file | sha256 |
+|---|---|
+| blocks.glb   | `97f94c63813aa1b5a65a8dde395ff76d98a8996dcd55829c539ea2929048c1ce` |
+| car.glb      | `8646a65ae2bd9b4b406fa541673cd13db6bb6f26c3fd4069e8d7227d8bbda9dc` |
+| pillar.glb   | `8b784b0869f7deb3a0634a4df7ad453feb89af9a68fbfb983fca9858635f65aa` |
+| planes.glb   | `4e97d0bbc54d22b424d8377a33a354fae1c4ac95f8805d9f712e039f67f352c8` |
+| road_wide.glb| `6b7c9be00ccacd950f245e70c52e9e58e05eebfdd13dc6d15489f7e8cd9643a4` |
+| road.glb     | `e1806ae2da017bdd76cacef358de642b61489cc41c559a599ff38bcc34eefee1` |
+| signs.glb    | `0d82d025217f0c35db52daf4274fef4030bcfde995f245be95332fae620f6301` |
+| wall_track.glb| `b574db67a983a5f02ddcd2d6c72a2fe83717a8e4e7c8b44ebd938416ca5f5d30` |
+
+### Reproducibility
+
+```bash
+bash extractor/download_models.sh          # downloads GLBs to assets/game/0.6.2/models/
+node extractor/build_parttypes.mjs         # writes assets/game/0.6.2/parttypes.json
+.venv/bin/pytest tests/test_parttypes.py   # 10 passed
+```
