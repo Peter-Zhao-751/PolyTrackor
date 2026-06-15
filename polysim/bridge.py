@@ -49,6 +49,15 @@ class PolySim:
         """Restore a previously captured physics state (for branching search)."""
         self._rpc({"cmd": "restore", "id": int(snap_id)})
 
+    def segment(self, events, max_frames: int, target=None) -> dict:
+        """Run a sparse input sequence from the CURRENT state (restore a snapshot first), tracking the
+        closest approach to `target`. Returns {framesToTarget, minDist, finished, finishFrame, framesRun}."""
+        ev = [[int(f), n, bool(p)] for (f, n, p) in events]
+        msg = {"cmd": "segment", "events": ev, "maxFrames": int(max_frames)}
+        if target is not None:
+            msg["target"] = [float(target[0]), float(target[1]), float(target[2])]
+        return self._rpc(msg)
+
     def close(self) -> None:
         if self._p.poll() is None:
             self._p.terminate()

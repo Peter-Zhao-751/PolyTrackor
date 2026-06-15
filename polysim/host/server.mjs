@@ -216,6 +216,40 @@ function rollout(m) {
   return { finished, finish_frame: finished ? finishFrames : null, frames_run: fr, checkpoints, last_pos: lastPos };
 }
 
+/**
+ * Run a sparse input sequence from the CURRENT physics state (caller restores a snapshot first — this
+ * does NOT reset), tracking the closest approach to an optional target point. One RPC for a whole
+ * segment instead of thousands of per-frame round-trips. Used by the per-segment optimizer.
+ */
+function segment(m) {
+  const cur = { up: false, right: false, left: false, down: false, reset: false };
+  const byFrame = new Map();
+  for (const [f, name, pressed] of (m.events || [])) {
+    if (!byFrame.has(f)) byFrame.set(f, []);
+    byFrame.get(f).push([name, pressed]);
+  }
+  const { ccall, HEAPU8 } = mod;
+  const dv = new DataView(HEAPU8.buffer, sp, 227);
+  const hasTarget = Array.isArray(m.target);
+  const tx = hasTarget ? m.target[0] : 0, ty = hasTarget ? m.target[1] : 0, tz = hasTarget ? m.target[2] : 0;
+  let bestD2 = Infinity, bestF = -1, finished = false, finishFrames = 0, fr = 0;
+  for (fr = 0; fr < m.maxFrames; fr++) {
+    const evs = byFrame.get(fr); if (evs) for (const [n, p] of evs) cur[n] = p;
+    ccall('updateCarModel', 'void', ['number','boolean','boolean','boolean','boolean','boolean','number'],
+      [1, cur.up, cur.right, cur.down, cur.left, cur.reset, sp]);
+    frame++;
+    const flags = dv.getUint8(11);
+    if ((flags & 0b10) !== 0) { finished = true; finishFrames = dv.getUint8(12)|(dv.getUint8(13)<<8)|(dv.getUint8(14)<<16); break; }
+    if (hasTarget) {
+      const x = dv.getFloat32(14, true), y = dv.getFloat32(18, true), z = dv.getFloat32(22, true);
+      const d2 = (x-tx)*(x-tx) + (y-ty)*(y-ty) + (z-tz)*(z-tz);
+      if (d2 < bestD2) { bestD2 = d2; bestF = fr; }
+    }
+  }
+  return { framesToTarget: bestF, minDist: hasTarget ? Math.sqrt(bestD2) : null,
+           finished, finishFrame: finished ? finishFrames : null, framesRun: fr };
+}
+
 // ── JSON-lines command loop ──────────────────────────────────────────────────
 const rl = createInterface({ input: process.stdin });
 
@@ -245,6 +279,8 @@ for await (const line of rl) {
     } else if (m.cmd === 'restore') {
       restoreSnapshot(m.id);
       process.stdout.write(JSON.stringify({ ok: true }) + '\n');
+    } else if (m.cmd === 'segment') {
+      process.stdout.write(JSON.stringify(segment(m)) + '\n');
     } else {
       process.stdout.write(JSON.stringify({ error: 'unknown cmd: ' + m.cmd }) + '\n');
     }
