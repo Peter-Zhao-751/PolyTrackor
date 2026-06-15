@@ -5,6 +5,7 @@ __pycache__/
 build/
 dist/
 node_modules/
+.DS_Store
 # Pinned game assets are large/binary; keep them out of git, track their hashes in findings.
 assets/game/
 *.wasm
