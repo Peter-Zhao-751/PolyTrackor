@@ -32,6 +32,23 @@ const wasmBinary = readFileSync(resolve(repoRoot, 'assets/game/0.6.2/polytrack_p
 // ── Module-level state ───────────────────────────────────────────────────────
 let mod, sp, frame, lastSetup;
 
+// ── Physics state snapshots (for branching search / segment optimization) ─────
+// The car + physics world live in the WASM linear memory; between step() calls the C stack is
+// unwound, so a copy of the heap (plus the JS frame counter) fully captures the deterministic state.
+const _snapshots = new Map();
+let _snapId = 0;
+function takeSnapshot() {
+  const id = ++_snapId;
+  _snapshots.set(id, { mem: mod.HEAPU8.slice(), frame });
+  return id;
+}
+function restoreSnapshot(id) {
+  const s = _snapshots.get(id);
+  if (!s) throw new Error('no snapshot ' + id);
+  mod.HEAPU8.set(s.mem);
+  frame = s.frame;
+}
+
 /**
  * Initialise (or re-initialise) the WASM physics module from a setup descriptor.
  *
@@ -223,6 +240,11 @@ for await (const line of rl) {
       process.stdout.write(JSON.stringify(step(m)) + '\n');
     } else if (m.cmd === 'rollout') {
       process.stdout.write(JSON.stringify(rollout(m)) + '\n');
+    } else if (m.cmd === 'snapshot') {
+      process.stdout.write(JSON.stringify({ id: takeSnapshot() }) + '\n');
+    } else if (m.cmd === 'restore') {
+      restoreSnapshot(m.id);
+      process.stdout.write(JSON.stringify({ ok: true }) + '\n');
     } else {
       process.stdout.write(JSON.stringify({ error: 'unknown cmd: ' + m.cmd }) + '\n');
     }

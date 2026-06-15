@@ -41,6 +41,14 @@ class PolySim:
         ev = [[int(f), n, bool(p)] for (f, n, p) in events]
         return self._rpc({"cmd": "rollout", "events": ev, "maxFrames": int(max_frames)})
 
+    def snapshot(self) -> int:
+        """Capture the full physics state; returns an id for restore()."""
+        return self._rpc({"cmd": "snapshot"})["id"]
+
+    def restore(self, snap_id: int) -> None:
+        """Restore a previously captured physics state (for branching search)."""
+        self._rpc({"cmd": "restore", "id": int(snap_id)})
+
     def close(self) -> None:
         if self._p.poll() is None:
             self._p.terminate()
