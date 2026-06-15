@@ -14,21 +14,15 @@
 
 > **Reference:** `docs/superpowers/findings/2026-06-14-physics-spike-findings.md` documents the ccall API, the 19-byte/part track format, the 227-byte car-state buffer, the worker message protocol, and the 1000 Hz timestep. Read it first.
 
-> ✅ **STATUS / RESUME POINT (2026-06-14):** **Tasks 1–4 DONE and merged to `main`** (all tested):
-> Task 1 Node physics server (`polysim/host/server.mjs`), Task 2 Python `PolySim` bridge (`polysim/bridge.py`),
-> Tasks 3+4 the `Lv` recording decoder (`codec/recording.py`, byte-exact round-trip, 13 tests). Ground truth
-> acquired + pinned in findings: **official track Summer 5** (`tracks/official/summer5.track`, trackId
-> `7603aaef…`), top run entry `11855520`, **frames = 49894** (recording decodes cleanly, 331 events).
-> Leaderboard/recordings API recipe + 1000 Hz confirmation are in findings. (`summer5.track` is downloaded to
-> `assets/game/0.6.2/tracks/official/`.)
+> ✅ **STATUS — PLAN 3 COMPLETE (2026-06-14), merged to `main`.** All tasks done; **fidelity PROVEN**: the
+> headless sim reproduces official track **Summer 5**'s real finish frame **49894** exactly
+> (`tests/test_fidelity.py`; 42 tests pass). Pipeline: `codec/track.py` (`PolyTrack24` decoder, sha256==trackId)
+> + `codec/recording.py` (`Lv`) + `extractor/build_parttypes.mjs`→`parttypes.json` (GLB/draco collision meshes +
+> detectors, all part types) + `polysim/` (Node host, `PolySim` bridge, `fidelity.py`). Key fix that unblocked it:
+> **bake GLB node-local transforms** into the collision meshes (else the car wedges on transition pieces).
 >
-> **Remaining: Tasks 5 (track geometry), 6 (fidelity), 7 (API).** Task 5 is now better-scoped than originally
-> written: official-track collision meshes come straight from the **GLB models** (`models/road.glb`,
-> `blocks.glb`, `planes.glb`, `car.glb` — draco-compressed; fetch from `app-polytrack.kodub.com/0.6.2/models/`;
-> the low-poly model vertices ARE the collision mesh — there is NO hull/simplification step). So Task 5 =
-> download + draco-decode the GLBs → map part-id → mesh → decode the official track's **save string** (another
-> RE like `Lv`, in `main.bundle.js`) → assemble the `setup` payload the Node server consumes. Then Task 6
-> feeds the 331-event Summer 5 recording and asserts sim finish-frame == **49894**. Start a fresh branch off `main`.
+> **Next: Plan 4 (the optimizer)** — search / RL / trajectory-opt for faster-than-human racing lines against the
+> now-faithful `polysim` — then Plan 5 (extension / autoplayer). Brainstorm Plan 4 first; start a fresh branch off `main`.
 >
 > Note: `summer5.track` is a `PolyTrack24`-prefixed base64url **save string** — that's the format Task 5's
 > track-code decoder must crack (find the `PolyTrack24` decoder in `main.bundle.js`).
