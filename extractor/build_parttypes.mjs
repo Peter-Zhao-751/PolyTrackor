@@ -99,16 +99,82 @@ function extractMeshVertices(sceneName, nodeName, options = {}) {
 
   // Collect position vertices from the node's mesh (if leaf) or from all
   // descendant nodes that have meshes (if group).
+  //
+  // IMPORTANT: replicate Three.js .toNonIndexed() — the real game calls
+  // geometry.toNonIndexed() before reading position.array, so we must
+  // expand indexed geometry (N unique verts + M indices → M verts, one per
+  // index).  The physics engine (addTrackPartConfiguration) receives the
+  // expanded vertex count and fails with a WASM exception if given the compact
+  // indexed form.
+  //
+  // CRITICAL: replicate Three.js updateMatrixWorld(true) + applyMatrix4(node.matrix).
+  // The game bakes the node's local transform (translation/rotation/scale) into the
+  // geometry before merging.  We must do the same — many GLB nodes are offset from
+  // the canonical unit cell (e.g. Road/Straight has translation (0,0,11) so its
+  // raw vertices go from z=-21…-1 but the physics engine expects z=-10…+10).
+  //
+  // We compute a 4×4 column-major matrix from each node's translation/rotation/scale
+  // and apply it to all vertices collected from that node.
+
+  /** Apply a TRS node transform to raw position array elements, in-place. */
+  function applyNodeTransform(node, positions, startIdx) {
+    const [tx, ty, tz] = node.getTranslation();
+    const [rx, ry, rz, rw] = node.getRotation();
+    const [sx, sy, sz] = node.getScale();
+
+    // Skip identity transforms (very common — most nodes are at origin with no rot/scale)
+    const hasT = tx !== 0 || ty !== 0 || tz !== 0;
+    const hasR = rx !== 0 || ry !== 0 || rz !== 0 || rw !== 1;
+    const hasS = sx !== 1 || sy !== 1 || sz !== 1;
+    if (!hasT && !hasR && !hasS) return;
+
+    for (let i = startIdx; i < positions.length; i += 3) {
+      let x = positions[i], y = positions[i + 1], z = positions[i + 2];
+
+      // 1. Scale
+      if (hasS) { x *= sx; y *= sy; z *= sz; }
+
+      // 2. Quaternion rotation (applyQuaternion, same formula as Three.js)
+      if (hasR) {
+        const lv = 2 * (ry * z - rz * y);
+        const hv = 2 * (rz * x - rx * z);
+        const cv = 2 * (rx * y - ry * x);
+        x = x + rw * lv + ry * cv - rz * hv;
+        y = y + rw * hv + rz * lv - rx * cv;
+        z = z + rw * cv + rx * hv - ry * lv;
+      }
+
+      // 3. Translation
+      if (hasT) { x += tx; y += ty; z += tz; }
+
+      positions[i] = x; positions[i + 1] = y; positions[i + 2] = z;
+    }
+  }
+
   function collectPositions(node, out) {
     const mesh = node.getMesh();
     if (mesh) {
+      const startIdx = out.length;
       for (const prim of mesh.listPrimitives()) {
         const posAccessor = prim.getAttribute('POSITION');
         if (!posAccessor) continue;
-        const arr = posAccessor.getArray();
-        if (!arr) continue;
-        for (let i = 0; i < arr.length; i++) out.push(arr[i]);
+        const pos = posAccessor.getArray();
+        if (!pos) continue;
+        const idxAccessor = prim.getIndices();
+        if (idxAccessor) {
+          // Expand: for each index, emit the corresponding vertex (toNonIndexed)
+          const idx = idxAccessor.getArray();
+          for (let i = 0; i < idx.length; i++) {
+            const vi = idx[i] * 3;
+            out.push(pos[vi], pos[vi + 1], pos[vi + 2]);
+          }
+        } else {
+          // Already non-indexed: emit all vertices as-is
+          for (let i = 0; i < pos.length; i++) out.push(pos[i]);
+        }
       }
+      // Bake this node's TRS into the vertices we just emitted
+      applyNodeTransform(node, out, startIdx);
     }
     for (const child of node.listChildren()) collectPositions(child, out);
   }
@@ -514,15 +580,27 @@ for (const mesh of carRoot.listMeshes()) {
 }
 if (!carCollisionMesh) throw new Error('Collision mesh not found in car.glb');
 
-// Extract car collision vertices (flat Float32Array from all primitives)
+// Extract car collision vertices using toNonIndexed() expansion — same as the
+// game's `nt` function: e.geometry.toNonIndexed() → position.array
+// (The game validates the result with SHA-256 checksum c12d4421...)
 const carVerts = [];
 for (const prim of carCollisionMesh.listPrimitives()) {
   const posAcc = prim.getAttribute('POSITION');
   if (!posAcc) continue;
-  const arr = posAcc.getArray();
-  for (let i = 0; i < arr.length; i++) carVerts.push(arr[i]);
+  const pos = posAcc.getArray();
+  const idxAcc = prim.getIndices();
+  if (idxAcc) {
+    // Expand: for each index, emit the corresponding vertex (toNonIndexed)
+    const idx = idxAcc.getArray();
+    for (let i = 0; i < idx.length; i++) {
+      const vi = idx[i] * 3;
+      carVerts.push(pos[vi], pos[vi + 1], pos[vi + 2]);
+    }
+  } else {
+    for (let i = 0; i < pos.length; i++) carVerts.push(pos[i]);
+  }
 }
-console.error(`  car collision verts: ${carVerts.length} floats (${carVerts.length / 3} triangles * 3?)`);
+console.error(`  car collision verts: ${carVerts.length} floats (${carVerts.length / 3} vertices, expanded)`);
 
 // ── Process each part config ──────────────────────────────────────────────────
 console.error('\nExtracting part geometries...');

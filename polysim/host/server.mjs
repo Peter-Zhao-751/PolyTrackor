@@ -64,11 +64,19 @@ async function setup(s) {
     const pvp = malloc(pv.byteLength);
     HEAPF32.set(pv, pvp >> 2);
     const st = pc.start || [0, 0, 0];
+    // Wire real detector (type/center/size) if present, else -1/zeros
+    const detType = (pc.detector != null) ? pc.detector.type : -1;
+    const detCX = (pc.detector != null) ? pc.detector.center[0] : 0;
+    const detCY = (pc.detector != null) ? pc.detector.center[1] : 0;
+    const detCZ = (pc.detector != null) ? pc.detector.center[2] : 0;
+    const detSX = (pc.detector != null) ? pc.detector.size[0] : 0;
+    const detSY = (pc.detector != null) ? pc.detector.size[1] : 0;
+    const detSZ = (pc.detector != null) ? pc.detector.size[2] : 0;
     ccall('addTrackPartConfiguration', 'void',
           ['number','number','number','number',
            'number','number','number','number','number','number',
            'boolean','number','number','number'],
-          [pc.id, pvp, pv.length, -1, 0,0,0, 0,0,0, !!pc.hasStart, st[0], st[1], st[2]]);
+          [pc.id, pvp, pv.length, detType, detCX,detCY,detCZ, detSX,detSY,detSZ, !!pc.hasStart, st[0], st[1], st[2]]);
     ccall('free', 'void', ['number'], [pvp]);
   }
 
@@ -77,8 +85,12 @@ async function setup(s) {
   const tp = malloc(td.length);
   HEAPU8.set(td, tp);
 
-  // 4. Mountain vertices — MUST pass count=0 (non-zero count causes WASM crash)
-  const mp = malloc(4);
+  // 4. Mountain vertices (terrain mesh for ground contact)
+  //    s.mountainVerts may be an array of floats; default to empty (no mountain).
+  const mv = s.mountainVerts ? Float32Array.from(s.mountainVerts) : new Float32Array(0);
+  const mp = mv.length > 0 ? malloc(mv.byteLength) : malloc(4);
+  if (mv.length > 0) HEAPF32.set(mv, mp >> 2);
+  const [mox, moy, moz] = s.mountainOffset || [0, 0, 0];
 
   // 5. Spawn car
   const [px, py, pz] = s.startPos;
@@ -86,7 +98,7 @@ async function setup(s) {
   ccall('createCarModel', 'void',
         ['number','number','number','number','number','number',
          'number','number','number','number','number','number','number','number','number'],
-        [1 /* carId */, mp, 0 /* mountainCount=0 */, 0, 0, 0 /* mountainOffset */,
+        [1 /* carId */, mp, mv.length, mox, moy, moz,
          tp, s.numParts, px, py, pz, qx, qy, qz, qw]);
 
   ccall('free', 'void', ['number'], [mp]);
