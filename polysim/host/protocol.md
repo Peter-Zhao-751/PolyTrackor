@@ -76,6 +76,32 @@ Advance the simulation by one 1 ms physics frame.
 
 ---
 
+### `rollout`
+
+Run a complete input sequence in a fresh simulation (equivalent to `reset` +
+many `step` calls) and return a one-shot summary.  No per-frame round-trips;
+the entire loop runs inside the Node process.
+
+**Request fields:**
+
+| field | type | description |
+|-------|------|-------------|
+| `cmd` | `"rollout"` | command discriminator |
+| `events` | `[frame, name, pressed][]` | sparse toggle events. Each entry is a 3-element array: frame index (integer), control name (`"up"`, `"right"`, `"down"`, `"left"`, `"reset"`), and new pressed state (boolean). Only frames where an input *changes* need to be listed. |
+| `maxFrames` | `number` | hard frame limit — stop early if the car has not finished by this frame |
+
+**Response fields:**
+
+| field | type | description |
+|-------|------|-------------|
+| `finished` | `boolean` | true if the car crossed the finish line before `maxFrames` |
+| `finish_frame` | `number \| null` | finish-frame value from the physics engine (only valid when `finished === true`) |
+| `frames_run` | `number` | number of frames advanced (0-based loop index at exit) |
+| `checkpoints` | `number` | raw byte 4 of the car-state buffer — a best-effort proxy for checkpoint progress, used for DNF reward shaping in the optimizer. **Not a true popcounted bit-mask** — treat as an opaque progress proxy only. |
+| `last_pos` | `[x, y, z] \| null` | car position at the last frame (only valid when `finished === false`; `null` when finished) |
+
+---
+
 ## Track binary format
 
 19 bytes per part, little-endian:

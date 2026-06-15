@@ -37,6 +37,10 @@ class PolySim:
     def reset(self) -> None:
         self._rpc({"cmd": "reset"})
 
+    def rollout(self, events, max_frames: int) -> dict:
+        ev = [[int(f), n, bool(p)] for (f, n, p) in events]
+        return self._rpc({"cmd": "rollout", "events": ev, "maxFrames": int(max_frames)})
+
     def close(self) -> None:
         if self._p.poll() is None:
             self._p.terminate()

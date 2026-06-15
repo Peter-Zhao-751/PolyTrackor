@@ -155,6 +155,50 @@ function step(c) {
   return { frame, pos, finished, finishFrames, started: (flags & 1) !== 0 };
 }
 
+/**
+ * Run a full input sequence in a fresh simulation and return a summary.
+ *
+ * Resets to a fresh module (same as re-sending the last setup), replays the
+ * provided sparse toggle events up to maxFrames or until the car finishes,
+ * then returns a one-shot summary without any per-frame round-trips.
+ *
+ * @param {object} m
+ * @param {Array<[number, string, boolean]>} m.events - sparse input events
+ *   as [frame, name, pressed] triples.  name is one of "up","right","down",
+ *   "left","reset".  Only frames where an input *changes* need to appear.
+ * @param {number} m.maxFrames - hard frame limit; stops before the car finishes
+ *   if this is reached first.
+ * @returns {{finished:boolean, finish_frame:number|null, frames_run:number,
+ *            checkpoints:number, last_pos:[number,number,number]|null}}
+ *
+ * NOTE: `checkpoints` is read from byte 4 of the car-state buffer and is a
+ * best-effort proxy for progress (raw byte, not a popcounted bit-mask).
+ * It is only used for DNF progress shaping in the optimizer and is NOT
+ * validated by the 49894 regression test.
+ */
+function rollout(m) {
+  setup(lastSetup);                          // fresh module + car (reuses existing setup())
+  const cur = {up:false,right:false,left:false,down:false,reset:false};
+  const byFrame = new Map();
+  for (const [f,name,pressed] of (m.events||[])) {
+    if (!byFrame.has(f)) byFrame.set(f, []);
+    byFrame.get(f).push([name, pressed]);
+  }
+  const { ccall, HEAPU8 } = mod;
+  const dv = new DataView(HEAPU8.buffer, sp, 227);
+  let finished=false, finishFrames=0, checkpoints=0, fr=0;
+  for (fr=0; fr<m.maxFrames; fr++) {
+    const evs = byFrame.get(fr); if (evs) for (const [n,p] of evs) cur[n]=p;
+    ccall('updateCarModel','void',['number','boolean','boolean','boolean','boolean','boolean','number'],
+      [1, cur.up, cur.right, cur.down, cur.left, cur.reset, sp]);
+    const flags = dv.getUint8(11);
+    checkpoints = dv.getUint8(4) & 0xff;       // proxy; popcounted in Python (only used for DNF progress shaping)
+    if ((flags & 0b10) !== 0) { finished=true; finishFrames = dv.getUint8(12)|(dv.getUint8(13)<<8)|(dv.getUint8(14)<<16); break; }
+  }
+  const lastPos = finished ? null : [dv.getFloat32(14,true), dv.getFloat32(18,true), dv.getFloat32(22,true)];
+  return { finished, finish_frame: finished ? finishFrames : null, frames_run: fr, checkpoints, last_pos: lastPos };
+}
+
 // ── JSON-lines command loop ──────────────────────────────────────────────────
 const rl = createInterface({ input: process.stdin });
 
@@ -177,6 +221,8 @@ for await (const line of rl) {
       process.stdout.write(JSON.stringify({ ok: true }) + '\n');
     } else if (m.cmd === 'step') {
       process.stdout.write(JSON.stringify(step(m)) + '\n');
+    } else if (m.cmd === 'rollout') {
+      process.stdout.write(JSON.stringify(rollout(m)) + '\n');
     } else {
       process.stdout.write(JSON.stringify({ error: 'unknown cmd: ' + m.cmd }) + '\n');
     }
